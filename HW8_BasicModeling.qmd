@@ -1,0 +1,507 @@
+---
+title: "HW 8 Basic Modeling"
+format: html
+editor: visual
+author: Elvira McIntyre
+---
+
+## EDA
+
+```{r}
+library(tidyverse)
+url <- "https://www4.stat.ncsu.edu/online/datasets/SeoulBikeData.csv"
+# change data encoding
+df <- read_csv(url, locale = locale(encoding = "latin1"))
+head(df)
+```
+
+1\. Missing data: the data set is complete with no missing values detected.
+
+```{r}
+# set up a function to check NA values by column
+sum_na <- function(column){
+  sum(is.na(column))
+}
+sum_na(df)
+
+# run above function
+na_counts <- df |>
+  summarize(across(everything(), sum_na))
+na_counts
+
+view(na_counts)
+```
+
+2\. Check the column types and the values within the columns to make sure they make sense (basic summary stats for numeric columns and check the unique values for the categorical variables).
+
+Clean column headers (remove backticks, special symbols, spaces)
+
+```{r}
+library(janitor)
+
+df <- df |>
+  clean_names()
+
+
+```
+
+```{r}
+#glimpse(df)
+#str(df)
+summary(df)
+
+
+```
+
+Categorical variables are seasons, holiday, and functioning_day
+
+```{r}
+unique(df$seasons)
+unique(df$holiday)
+unique(df$functioning_day)
+
+```
+
+.
+
+```{r}
+# Convert the Date column into an actual date - lubridate package
+library(lubridate)
+df$date <- dmy(df$date)
+
+# Turn the character variables (seasons, holiday, and functioning_day) into factors
+df <- df |>
+  mutate(
+    seasons = as.factor(seasons),
+    holiday = as.factor(holiday),
+    functioning_day = as.factor(functioning_day)
+  )
+
+#glimpse(df)
+```
+
+```{r}
+# Create summary statistics (especially related to the bike rental count). These should be done across your categorical variables as well. You should notice something about the Functioning Day variable. Subset the data appropriately based on that.
+
+names(df)
+
+summary(df$rented_bike_count)
+
+seasons <- df |>
+  group_by(seasons) |>
+  summarise(
+    mean_rentals = mean(rented_bike_count),
+    median_rentals = median(rented_bike_count),
+    sd_rentals = sd(rented_bike_count),
+    n = n()
+  )
+
+holiday <- df |>
+  group_by(holiday) |>
+  summarise(
+    mean_rentals = mean(rented_bike_count),
+    median_rentals = median(rented_bike_count),
+    sd_rentals = sd(rented_bike_count),
+    n = n()
+  )
+view(holiday)
+
+functioning_day <- df |>
+  group_by(functioning_day) |>
+  summarise(
+    mean_rentals = mean(rented_bike_count),
+    median_rentals = median(rented_bike_count),
+    sd_rentals = sd(rented_bike_count),
+    n = n()
+  )
+view(functioning_day)
+
+```
+
+```{r}
+# subset to remove functioning day = 0
+bike_daily <- df |>
+  filter(functioning_day == "Yes")
+
+#view(bike_daily)
+```
+
+To simplify the analysis, summarize across the hours so that each day has one observation associated with it:
+
+```{r}
+
+# summarize across hours so that each day has one observation associated with it
+
+library(dplyr)
+
+bike_daily <- bike_daily |>
+  group_by(date) |>
+  summarise(
+    total_rentals = sum(rented_bike_count, na.rm = TRUE), # sum bike count
+    avg_temp = mean(temperature_c, na.rm = TRUE), # mean weather
+    avg_humidity = mean(humidity_percent, na.rm = TRUE), # mean weather
+    avg_wind_speed = mean(wind_speed_m_s, na.rm = TRUE), # mean weather
+    avg_visibility = mean(visibility_10m, na.rm = TRUE), # mean weather
+    avg_dew_point = mean(dew_point_temperature_c, na.rm = TRUE),
+    avg_solar_radiation = mean(solar_radiation_mj_m2, na.rm = TRUE),
+    total_rainfall = sum(rainfall_mm, na.rm = TRUE), # sum rainfall
+    total_snowfall = sum(snowfall_cm, na.rm = TRUE), # sum snowfall
+    seasons = first(seasons), # categorical - same for each day
+    holiday = first(holiday), # categorical - same for each day
+    functioning_day = first(functioning_day) # categorical - same for each day
+  )
+
+#view(bike_daily)
+```
+
+```{r}
+#Recreate your basic summary stats and then create some plots to explore relationships. Report correlation between your numeric variables as well.
+
+summary(bike_daily)
+names(bike_daily)
+
+summary(bike_daily$total_rentals)
+
+seasons <- bike_daily |>
+  group_by(seasons) |>
+  summarise(
+    mean_rentals = mean(total_rentals),
+    median_rentals = median(total_rentals),
+    sd_rentals = sd(total_rentals),
+    n = n()
+  )
+view(seasons)
+
+holiday <- bike_daily |>
+  group_by(holiday) |>
+  summarise(
+    min_rentals = min(total_rentals),
+    mean_rentals = mean(total_rentals),
+    median_rentals = median(total_rentals),
+    max_rentals = max(total_rentals),
+    sd_rentals = sd(total_rentals),
+    n = n()
+  )
+view(holiday)
+
+functioning_day <- bike_daily |>
+  group_by(functioning_day) |>
+  summarise(
+    mean_rentals = mean(total_rentals),
+    median_rentals = median(total_rentals),
+    sd_rentals = sd(total_rentals),
+    n = n()
+  )
+view(functioning_day)
+
+
+
+```
+
+Strongest positive correlations are between total rentals and the following variables: - average temperature (0.75) - average solar radiation (0.74) - average dew point (0.65)
+
+```{r}
+# correlation matrix
+
+
+# select only numeric columns
+num_data <- bike_daily %>%
+  select(where(is.numeric))
+
+view(num_data)
+cor_matrix <- cor(num_data, use = "pairwise.complete.obs")
+
+round(cor_matrix, 2)
+
+cor_matrix
+```
+
+```{r}
+# total rentals by season
+g <- bike_daily |>
+              ggplot(aes(x = seasons))
+            g + geom_bar() +
+              labs(title = "total rentals by season",
+        x = "seasons",
+        y = "total rentals")
+        
+g <- bike_daily |>
+              ggplot(aes(x = holiday))
+            g + geom_bar() +
+              labs(title = "total rentals by holiday",
+        x = "holiday",
+        y = "total rentals")    
+            
+
+  
+  # scatterplot - rentals and temperature
+g <- ggplot(bike_daily, aes(x = total_rentals, y = avg_temp))
+  g + geom_jitter(width = 0.15, height = 0.15, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Total Rentals and Temperature",
+    x = "Total Rentals",
+    y = "Temperature"
+  )
+  # rentals and temperature - separated by season
+  g <- ggplot(bike_daily, aes(x = total_rentals, y = avg_temp, color = seasons))
+  g + geom_jitter(width = 0.15, height = 0.15, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Total Rentals and Temperature (by Season)",
+    x = "Total Rentals",
+    y = "Temperature",
+    color = "seasons"
+  )
+  
+    # scatterplot - rentals and solar radiation
+g <- ggplot(bike_daily, aes(x = total_rentals, y = avg_solar_radiation))
+  g + geom_jitter(width = 0.15, height = 0.15, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Total Rentals and Solar Radiation",
+    x = "Total Rentals",
+    y = "Average Solar Radiation"
+  )
+  
+g <- ggplot(bike_daily, aes(x = total_rentals, y = avg_dew_point))
+  g + geom_jitter(width = 0.15, height = 0.15, alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Total Rentals and Dew Point",
+    x = "Total Rentals",
+    y = "Average Dew Point"
+  )  
+```
+
+## Section II: Split the Data
+
+Use functions from tidymodels to split the data into a training and test set (75/25 split). Use the strata argument to stratify the split on the seasons variable. • On the training set, create a 10 fold CV split
+
+```{r}
+#rsample::initial_split() 
+#############
+
+#Use functions from tidymodels to split the data into a training and test set (75/25 split). Use the strata argument to stratify on seasons variable strata argument to stratify the split on the 'seasons' variable
+
+library(tidymodels)
+library(rsample)
+set.seed(10)
+# Put 3/4 of the data into the training set 
+bike_split <- initial_split(bike_daily, prop = 3/4, strata = seasons)
+# Create data frames for the two sets:
+train_data <- training(bike_split)
+test_data <- testing(bike_split)
+
+
+#On bike_train, create a 10 fold CV split
+set.seed(10) # for reproducibility of the folds
+bike_folds <- vfold_cv(train_data, v = 10, strata = seasons)
+```
+
+## Modeling
+
+Create 3 "recipes":
+
+```{r}
+# recipe 1
+
+# ignore the date variable for modeling (remove or give it a different ID) 
+# but use it to create a weekday/weekend (factor) variable
+# use step_date() then step_mutate() with a factor(if_else(...)) to create the variable
+# remove the intermediate variable created.
+# standardize the numeric variables since their scales are pretty different.
+# create dummy variables for the seasons, holiday, and our new day type variable
+
+bike_rec <-
+  recipe(total_rentals ~ ., data = train_data) |>
+  update_role(date, new_role = "ID") |>
+  step_date(date, features = "dow", label = TRUE) |>
+  step_mutate(
+    day_type = factor(
+      if_else(
+        as.integer(date_dow) %in% c(1,7),
+              "weekend",
+              "weekday"
+              )
+    )
+  ) |>
+  step_rm(date_dow) |> # remove intermediate DOW variable
+  step_rm(functioning_day) |> # remove functioning day since it's all same value
+  step_normalize(all_numeric_predictors()) |> # standardize num vars
+  step_dummy(all_nominal_predictors(), -all_outcomes()) # dummies
+  
+##########################################
+# recipe 2
+# same as recipe 1, but add interactions between seasons and holiday, seasons and temp, temp and rainfall. 
+#For the seasons interactions, you can use starts_with() to create the proper interactions.
+bike_rec2 <-
+  recipe(total_rentals ~ ., data = train_data) |>
+  update_role(date, new_role = "ID") |>
+  step_date(date, features = "dow", label = TRUE) |> # create dow and day_type
+  step_mutate(
+    day_type = factor(
+      if_else(
+        as.integer(date_dow) %in% c(1, 7),
+        "weekend",
+        "weekday"
+      )
+    )
+  ) |>
+  step_rm(date_dow) |>  # remove intermediate DOW variable
+  step_rm(functioning_day) |> # remove functioning day since it's all same value
+  # dummy - nominal predictors
+  step_dummy(all_nominal_predictors(), -all_outcomes()) |>
+  # add interaction terms
+  step_interact(
+    terms = ~ starts_with("seasons_"):starts_with("holiday_") +
+             starts_with("seasons_"):avg_temp +
+             avg_temp:total_rainfall
+  ) |>
+  # drop
+  step_zv(all_predictors()) |>
+  # standardize all numeric predictors and interactions)
+  step_normalize(all_numeric_predictors())
+
+##########################################
+# recipe 3
+# same as recipe 2, but add in quadratic terms for each numeric predictor
+
+bike_rec3 <-
+  recipe(total_rentals ~ ., data = train_data) |>
+  update_role(date, new_role = "ID") |>
+  step_date(date, features = "dow", label = TRUE) |> 
+  step_mutate(
+    day_type = factor(
+      if_else(
+        as.integer(date_dow) %in% c(1, 7),
+        "weekend",
+        "weekday"
+      )
+    )
+  ) |>
+  step_rm(date_dow) |>  
+  step_rm(functioning_day) |>
+  
+  # quadratic terms
+  step_mutate(
+    avg_temp_sq            = avg_temp^2,
+    avg_humidity_sq        = avg_humidity^2,
+    avg_wind_speed_sq      = avg_wind_speed^2,
+    avg_visibility_sq      = avg_visibility^2,
+    avg_dew_point_sq       = avg_dew_point^2,
+    avg_solar_radiation_sq = avg_solar_radiation^2,
+    total_rainfall_sq      = total_rainfall^2,
+    total_snowfall_sq      = total_snowfall^2
+  ) |>
+  
+  # dummy - nominal predictors
+  step_dummy(all_nominal_predictors(), -all_outcomes()) |>
+  # add interaction terms
+  step_interact(
+    terms = ~ starts_with("seasons_"):starts_with("holiday_") +
+             starts_with("seasons_"):avg_temp +
+             avg_temp:total_rainfall
+  ) |>
+  # drop
+  step_zv(all_predictors()) |>
+  # standardize all numeric predictors and interactions
+  step_normalize(all_numeric_predictors())
+```
+
+Set up the linear model:
+
+```{r}
+# set up linear model
+lm_mod <-
+  linear_reg() |>
+  set_engine("lm")
+```
+
+Use a workflow to pair each recipe with the model
+
+```{r}
+# use a workflow to pair model and recipe together - for each recipe
+bike_wflow1 <- 
+  workflow() |>  
+  add_model(lm_mod) |> 
+  add_recipe(bike_rec)
+
+bike_wflow2 <-
+  workflow() |>  
+  add_model(lm_mod) |> 
+  add_recipe(bike_rec2)
+
+bike_wflow3 <-
+  workflow() |>  
+  add_model(lm_mod) |> 
+  add_recipe(bike_rec3)
+```
+
+Fit each workflow on the training data
+
+```{r}
+# fit each workflow on training data
+set.seed(10)
+lm_res1 <- fit_resamples(
+  bike_wflow1,
+  resamples = bike_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+lm_res2 <- fit_resamples(
+  bike_wflow2,
+  resamples = bike_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+lm_res3 <- fit_resamples(
+  bike_wflow3,
+  resamples = bike_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+```
+
+See the results for each of the 3 models:
+
+```{r}
+cv_results <- bind_rows(
+  recipe1 = collect_metrics(lm_res1),
+  recipe2 = collect_metrics(lm_res2),
+  recipe3 = collect_metrics(lm_res3),
+  .id = "recipe"
+ )
+
+
+cv_results_rmse <-
+  cv_results |>
+  dplyr::filter(.metric == "rmse") |>
+  arrange(mean)
+
+cv_results_rmse
+
+```
+
+Best performing model: Recipe/Model 3
+
+```{r}
+
+#refit model on all train_data and evaluate it on test_data
+final_fit <- last_fit(
+  bike_wflow3,
+  split = bike_split  
+)
+
+# get RMSE metric from final fit / test data
+test_metrics <- collect_metrics(final_fit)
+test_metrics
+
+# get final coefficient table
+final_coefs <- 
+  final_fit |> 
+  extract_fit_parsnip() |> 
+  tidy()
+
+final_coefs
+```
